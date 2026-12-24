@@ -1,0 +1,64 @@
+"""Load and save non-secret application settings in the user config folder."""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+from ai_assistant.services.settings.models import AppSettings, OcrSettings
+
+
+class SettingsStore:
+    """Persist OCR preferences without storing document contents or API keys."""
+
+    def __init__(self, settings_path: Path | None = None) -> None:
+        self._settings_path = settings_path or self._default_settings_path()
+
+    @staticmethod
+    def _default_settings_path() -> Path:
+        if os.name == "nt":
+            base_directory = Path(os.environ.get("APPDATA", Path.home()))
+            return base_directory / "AI Knowledge Assistant" / "settings.json"
+
+        base_directory = Path(
+            os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")
+        )
+        return base_directory / "ai-knowledge-assistant" / "settings.json"
+
+    def load(self) -> AppSettings:
+        if not self._settings_path.exists():
+            return AppSettings()
+
+        try:
+            raw_settings = json.loads(self._settings_path.read_text(encoding="utf-8"))
+            raw_ocr = raw_settings.get("ocr", {})
+            languages = raw_ocr.get("languages", ["ukr", "eng"])
+            return AppSettings(
+                ocr=OcrSettings(
+                    enabled=bool(raw_ocr.get("enabled", True)),
+                    provider_name=str(raw_ocr.get("provider_name", "tesseract")),
+                    executable_path=str(raw_ocr.get("executable_path", "")),
+                    language_data_path=str(raw_ocr.get("language_data_path", "")),
+                    languages=tuple(str(language) for language in languages),
+                )
+            )
+        except (OSError, ValueError, TypeError, AttributeError):
+            return AppSettings()
+
+    def save(self, settings: AppSettings) -> None:
+        self._settings_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "ocr": {
+                "enabled": settings.ocr.enabled,
+                "provider_name": settings.ocr.provider_name,
+                "executable_path": settings.ocr.executable_path,
+                "language_data_path": settings.ocr.language_data_path,
+                "languages": list(settings.ocr.languages),
+            }
+        }
+        temporary_path = self._settings_path.with_suffix(".tmp")
+        temporary_path.write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        temporary_path.replace(self._settings_path)
