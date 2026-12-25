@@ -5,7 +5,8 @@ from __future__ import annotations
 from ai_assistant.services.answering.generation import AnswerGenerator
 from ai_assistant.services.answering.models import AssistantAnswer
 from ai_assistant.services.ingestion.embeddings import EmbeddingProvider
-from ai_assistant.services.vector_store import PostgresVectorStore
+from ai_assistant.services.retrieval import RetrievalConfig, RetrievalService
+from ai_assistant.services.retrieval.service import VectorSearch
 
 
 class KnowledgeQueryService:
@@ -14,33 +15,31 @@ class KnowledgeQueryService:
     def __init__(
         self,
         embedding_provider: EmbeddingProvider,
-        vector_store: PostgresVectorStore,
+        vector_store: VectorSearch,
         answer_generator: AnswerGenerator,
         *,
         result_limit: int = 5,
+        candidate_limit: int | None = None,
+        minimum_similarity: float | None = None,
     ) -> None:
-        if result_limit < 1:
-            raise ValueError("Ліміт результатів має бути більшим за нуль.")
         self._embedding_provider = embedding_provider
         self._vector_store = vector_store
         self._answer_generator = answer_generator
-        self._result_limit = result_limit
+        retrieval_config = RetrievalConfig(
+            candidate_limit=result_limit if candidate_limit is None else candidate_limit,
+            result_limit=result_limit,
+            minimum_similarity=minimum_similarity,
+        )
+        self._retrieval_service = RetrievalService(
+            embedding_provider,
+            vector_store,
+            config=retrieval_config,
+        )
 
     async def answer(self, question: str) -> AssistantAnswer:
         """Return a source-grounded response to a non-empty user question."""
         normalized_question = question.strip()
-        if not normalized_question:
-            raise ValueError("Введіть запитання.")
-
-        query_embeddings = await self._embedding_provider.embed_texts(
-            (normalized_question,)
-        )
-        if len(query_embeddings) != 1:
-            raise RuntimeError("Не вдалося створити embedding для запитання.")
-
-        matches = await self._vector_store.search_similar(
-            query_embeddings[0], limit=self._result_limit
-        )
+        matches = await self._retrieval_service.retrieve(normalized_question)
         return await self._answer_generator.generate(normalized_question, matches)
 
     async def close(self) -> None:

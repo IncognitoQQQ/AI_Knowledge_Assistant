@@ -17,4 +17,6 @@ def create_knowledge_query_service(
         embedding_provider=OpenAIEmbeddingProvider(api_key),
         vector_store=PostgresVectorStore(database_url),
         answer_generator=OpenAIAnswerGenerator(api_key),
+        candidate_limit=20,
+        result_limit=5,
     )

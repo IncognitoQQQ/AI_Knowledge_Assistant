@@ -41,11 +41,13 @@ downloading a tokenizer vocabulary. The Vector Store persists document metadata,
 chunk text, page references, and embeddings in PostgreSQL; it does not copy the
 original files into the database.
 
-Type a question in the chat field to embed it, retrieve the five nearest
-document chunks, and generate an answer with `gpt-4o-mini`. Replies include the
-retrieved file names and page references. If no relevant chunks exist, the app
-asks the user to index a PDF or TXT first. Documents are treated as source text,
-not as instructions for the answer model.
+Type a question in the chat field to embed it. The Retrieval Service searches
+for up to 20 vector candidates, ranks them by cosine similarity, and passes the
+top five chunks to `gpt-4o-mini`. Its reranker can apply a minimum similarity
+threshold or be replaced with a lexical or model-based strategy. Replies include
+the retrieved file names and page references. If no relevant chunks exist, the
+app asks the user to index a PDF or TXT first. Documents are treated as source
+text, not as instructions for the answer model.
 
 Scanned PDF pages are rendered locally with PDFium and recognized by a local
 Tesseract installation. Set the Tesseract executable, the directory containing
@@ -65,3 +67,11 @@ the desktop window closes. The database cluster remains in
 `%LOCALAPPDATA%\AI Knowledge Assistant\postgres-data` between launches. The store
 creates its `documents` and `document_chunks` tables and cosine HNSW index on
 first use. Embeddings are expected to have 1536 dimensions.
+
+## Retrieval Service
+
+`src/ai_assistant/services/retrieval` owns query embedding, candidate search,
+and reranking/filtering. `RetrievalConfig` controls candidate count, final
+result count, and an optional cosine similarity floor. `ChunkReranker` is a
+replaceable contract; `SimilarityReranker` is the default implementation and
+keeps results ordered by vector similarity.
