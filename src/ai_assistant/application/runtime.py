@@ -10,6 +10,7 @@ from ai_assistant.services.answering.models import AssistantAnswer
 from ai_assistant.services.ingestion import DocumentIngestionResult, DocumentInput
 from ai_assistant.services.ingestion.factory import create_ingestion_service
 from ai_assistant.services.local_database import LocalPostgresRuntime
+from ai_assistant.services.observability import configure_structured_logging
 from ai_assistant.services.settings import (
     CredentialStore,
     SettingsStore,
@@ -21,6 +22,7 @@ class ApplicationRuntime:
     """Own infrastructure services used during one desktop app session."""
 
     def __init__(self) -> None:
+        configure_structured_logging()
         self.settings_store = SettingsStore()
         self.credential_store: CredentialStore = create_credential_store()
         self._database = LocalPostgresRuntime()

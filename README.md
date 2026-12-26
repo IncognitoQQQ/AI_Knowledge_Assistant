@@ -75,3 +75,18 @@ and reranking/filtering. `RetrievalConfig` controls candidate count, final
 result count, and an optional cosine similarity floor. `ChunkReranker` is a
 replaceable contract; `SimilarityReranker` is the default implementation and
 keeps results ordered by vector similarity.
+
+## Observability and tracing
+
+Ingestion, query embedding, vector search, reranking, and answer generation emit
+structured JSON lifecycle events to stderr. Events include duration, status,
+and aggregate counts where relevant.
+
+Opik tracing is enabled when `OPIK_API_KEY` or `OPIK_URL_OVERRIDE` is present in the
+application environment. Set `OPIK_PROJECT_NAME` to choose a project; use
+`OPIK_URL_OVERRIDE` for a self-hosted instance. If Opik is not configured or unavailable,
+the application continues with structured logs.
+
+Trace inputs do not include document text, file paths, questions, or generated
+answers. Opik receives operation names, document type, counts, status, timing,
+and retrieval similarity metrics.

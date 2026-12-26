@@ -7,6 +7,10 @@ from typing import TYPE_CHECKING, Protocol
 from openai import AsyncOpenAI
 
 from ai_assistant.services.answering.models import AssistantAnswer, SourceCitation
+from ai_assistant.services.observability import (
+    ObservabilityService,
+    get_observability_service,
+)
 
 if TYPE_CHECKING:
     from ai_assistant.services.vector_store import VectorMatch
@@ -27,37 +31,47 @@ class OpenAIAnswerGenerator:
 
     MODEL_NAME = "gpt-4o-mini"
 
-    def __init__(self, api_key: str) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        observability: ObservabilityService | None = None,
+    ) -> None:
         if not api_key.strip():
             raise ValueError("Додайте OpenAI API key у налаштуваннях.")
         self._client = AsyncOpenAI(api_key=api_key)
+        self._observability = observability or get_observability_service()
 
     async def generate(
         self, question: str, matches: tuple[VectorMatch, ...]
     ) -> AssistantAnswer:
-        if not matches:
-            return AssistantAnswer(
-                "У базі знань поки немає релевантних фрагментів для відповіді. "
-                "Додайте PDF або TXT документ і спробуйте ще раз."
-            )
+        with self._observability.span(
+            "generation.answer", attributes={"source_count": len(matches)}
+        ) as generation_span:
+            if not matches:
+                answer = AssistantAnswer(
+                    "У базі знань поки немає релевантних фрагментів для відповіді. "
+                    "Додайте PDF або TXT документ і спробуйте ще раз."
+                )
+                generation_span.set_output(
+                    status="no_evidence", response_character_count=len(answer.text)
+                )
+                return answer
 
-        numbered_sources = tuple(
-            SourceCitation(
-                number=index,
-                file_name=match.file_name,
-                page_numbers=match.page_numbers,
-                chunk_index=match.chunk_index,
+            numbered_sources = tuple(
+                SourceCitation(
+                    number=index,
+                    file_name=match.file_name,
+                    page_numbers=match.page_numbers,
+                    chunk_index=match.chunk_index,
+                )
+                for index, match in enumerate(matches, start=1)
             )
-            for index, match in enumerate(matches, start=1)
-        )
-        context = "\n\n".join(
-            _format_context(index, match)
-            for index, match in enumerate(matches, start=1)
-        )
-        response = await self._client.chat.completions.create(
-            model=self.MODEL_NAME,
-            temperature=0.2,
-            messages=[
+            context = "\n\n".join(
+                _format_context(index, match)
+                for index, match in enumerate(matches, start=1)
+            )
+            prompt_messages = [
                 {
                     "role": "system",
                     "content": (
@@ -76,12 +90,30 @@ class OpenAIAnswerGenerator:
                         f"Запитання користувача:\n{question.strip()}"
                     ),
                 },
-            ],
-        )
-        answer_text = response.choices[0].message.content
-        if not answer_text or not answer_text.strip():
-            raise RuntimeError("Модель повернула порожню відповідь.")
-        return AssistantAnswer(text=answer_text.strip(), sources=numbered_sources)
+            ]
+            with self._observability.span(
+                "generation.llm_request",
+                attributes={"provider": "openai", "model": self.MODEL_NAME},
+            ) as llm_span:
+                response = await self._client.chat.completions.create(
+                    model=self.MODEL_NAME,
+                    temperature=0.2,
+                    messages=prompt_messages,
+                )
+                answer_text = response.choices[0].message.content
+                if not answer_text or not answer_text.strip():
+                    raise RuntimeError("Модель повернула порожню відповідь.")
+                llm_span.set_output(response_character_count=len(answer_text.strip()))
+
+            answer = AssistantAnswer(
+                text=answer_text.strip(), sources=numbered_sources
+            )
+            generation_span.set_output(
+                status="complete",
+                source_count=len(answer.sources),
+                response_character_count=len(answer.text),
+            )
+            return answer
 
     async def close(self) -> None:
         await self._client.close()

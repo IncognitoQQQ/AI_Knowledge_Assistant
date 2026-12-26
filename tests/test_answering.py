@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ from ai_assistant.components import ChatComposerState
 from ai_assistant.services.answering.generation import OpenAIAnswerGenerator
 from ai_assistant.services.answering.models import AssistantAnswer, SourceCitation
 from ai_assistant.services.answering.service import KnowledgeQueryService
+from ai_assistant.services.observability import ObservabilityService
 from ai_assistant.services.vector_store import VectorMatch
 from ai_assistant.theme import get_palette
 from ai_assistant.views.home_screen import build_home_screen
@@ -172,6 +174,50 @@ class OpenAIAnswerGeneratorTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertIn("немає релевантних", answer.text)
         self.assertEqual(answer.sources, ())
+
+    async def test_generation_emits_safe_provider_and_model_spans(self) -> None:
+        span_calls: list[dict[str, object]] = []
+
+        class FakeSpan:
+            def update(self, **fields: object) -> None:
+                span_calls.append({"update": fields})
+
+        class FakeOpik:
+            @staticmethod
+            @contextmanager
+            def start_as_current_span(**fields: object):
+                span_calls.append(fields)
+                yield FakeSpan()
+
+        class FakeCompletions:
+            async def create(self, **_request):
+                return SimpleNamespace(
+                    choices=[
+                        SimpleNamespace(
+                            message=SimpleNamespace(content="Підтверджено [1].")
+                        )
+                    ]
+                )
+
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(completions=FakeCompletions()),
+            close=lambda: asyncio.sleep(0),
+        )
+        with patch(
+            "ai_assistant.services.answering.generation.AsyncOpenAI",
+            return_value=fake_client,
+        ):
+            generator = OpenAIAnswerGenerator(
+                "test-key", observability=ObservabilityService(FakeOpik)
+            )
+            await generator.generate("Секретне питання", (_sample_match(),))
+            await generator.close()
+
+        span_names = [call["name"] for call in span_calls if "name" in call]
+        self.assertEqual(span_names, ["generation.answer", "generation.llm_request"])
+        llm_span = next(call for call in span_calls if call.get("name") == "generation.llm_request")
+        self.assertEqual(llm_span["metadata"], {"provider": "openai", "model": "gpt-4o-mini"})
+        self.assertNotIn("Секретне питання", str(span_calls))
 
 
 class ChatSubmissionTests(unittest.IsolatedAsyncioTestCase):
