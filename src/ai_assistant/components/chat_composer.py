@@ -167,6 +167,10 @@ def build_chat_composer(
     def render_messages() -> None:
         update_chat_transcript(transcript, palette, state.messages)
 
+    async def scroll_to_latest_message() -> None:
+        page.update()
+        await transcript.scroll_to(offset=-1, duration=300)
+
     async def submit_input(_event=None) -> None:
         if state.is_busy:
             return
@@ -248,6 +252,7 @@ def build_chat_composer(
                         )
                     )
                     render_messages()
+                    await scroll_to_latest_message()
                 except Exception as error:
                     state.messages.append(
                         ChatMessage(
@@ -256,6 +261,7 @@ def build_chat_composer(
                         )
                     )
                     render_messages()
+                    await scroll_to_latest_message()
                     attachment_status.color = ft.Colors.RED_400
                     attachment_status.value = f"Помилка пошуку або генерації: {error}"
                 else:
