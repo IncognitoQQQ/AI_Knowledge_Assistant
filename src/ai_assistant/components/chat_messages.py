@@ -78,12 +78,18 @@ def _build_message_bubble(message: ChatMessage, palette: ThemePalette) -> ft.Row
         content=ft.Column(spacing=6, tight=True, controls=content_controls),
     )
     return ft.Row(
-        alignment=(
-            ft.MainAxisAlignment.END
-            if is_user_message
-            else ft.MainAxisAlignment.START
-        ),
-        controls=[bubble],
+        expand=True,
+        controls=[
+            ft.Container(
+                expand=True,
+                alignment=(
+                    ft.Alignment.CENTER_RIGHT
+                    if is_user_message
+                    else ft.Alignment.CENTER_LEFT
+                ),
+                content=bubble,
+            )
+        ],
     )
 
 
