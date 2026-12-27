@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Protocol
 
 from openai import AsyncOpenAI
@@ -106,7 +107,8 @@ class OpenAIAnswerGenerator:
                 llm_span.set_output(response_character_count=len(answer_text.strip()))
 
             answer = AssistantAnswer(
-                text=answer_text.strip(), sources=numbered_sources
+                text=answer_text.strip(),
+                sources=_sources_cited_in_answer(answer_text, numbered_sources),
             )
             generation_span.set_output(
                 status="complete",
@@ -126,3 +128,13 @@ def _format_context(number: int, match: VectorMatch) -> str:
         else ""
     )
     return f"[{number}] Файл: {match.file_name}{page_reference}\n{match.text}"
+
+
+def _sources_cited_in_answer(
+    answer_text: str, sources: tuple[SourceCitation, ...]
+) -> tuple[SourceCitation, ...]:
+    """Attach only evidence IDs that the generated answer actually cites."""
+    cited_numbers = {
+        int(number) for number in re.findall(r"\[(\d+)\]", answer_text)
+    }
+    return tuple(source for source in sources if source.number in cited_numbers)

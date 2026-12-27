@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -16,6 +17,7 @@ from ai_assistant.components.chat_attachments import (
 )
 from ai_assistant.components.chat_messages import ChatMessage, update_chat_transcript
 from ai_assistant.services.answering.models import AssistantAnswer
+from ai_assistant.i18n import Translations
 from ai_assistant.services import InputKind, classify_file
 from ai_assistant.services.ingestion import (
     DocumentIngestionResult,
@@ -39,6 +41,7 @@ class ChatComposerState:
 def build_chat_composer(
     page: ft.Page,
     palette: ThemePalette,
+    translations: Translations,
     file_picker: ft.FilePicker,
     state: ChatComposerState,
     on_ingest: Callable[
@@ -65,7 +68,9 @@ def build_chat_composer(
 
     def render_attachments() -> None:
         attachment_list.controls = [
-            build_attachment_chip(file, palette, on_remove=remove_attachment)
+            build_attachment_chip(
+                file, palette, translations, on_remove=remove_attachment
+            )
             for file in state.selected_files
         ]
         attachment_list.visible = bool(state.selected_files)
@@ -95,7 +100,7 @@ def build_chat_composer(
     async def choose_attachments(_event) -> None:
         try:
             files = await file_picker.pick_files(
-                dialog_title="Додати документи або зображення",
+                dialog_title=translations("chat.pick_title"),
                 file_type=ft.FilePickerFileType.CUSTOM,
                 allowed_extensions=ALLOWED_ATTACHMENT_EXTENSIONS,
                 allow_multiple=True,
@@ -103,7 +108,7 @@ def build_chat_composer(
             )
         except Exception as error:
             attachment_status.value = (
-                "Не вдалося відкрити вибір файлів у цьому середовищі."
+                translations("chat.pick_error")
             )
             attachment_status.visible = True
             print(
@@ -146,7 +151,7 @@ def build_chat_composer(
             existing_keys.add(attachment_key)
 
         attachment_status.value = (
-            "Не підтримуються: " + ", ".join(rejected_names[:2])
+            translations("chat.unsupported", files=", ".join(rejected_names[:2]))
             if rejected_names
             else ""
         )
@@ -165,11 +170,21 @@ def build_chat_composer(
         drop_surface.bgcolor = palette.background
 
     def render_messages() -> None:
-        update_chat_transcript(transcript, palette, state.messages)
+        update_chat_transcript(transcript, palette, state.messages, translations)
 
     async def scroll_to_latest_message() -> None:
         page.update()
-        await transcript.scroll_to(offset=-1, duration=300)
+        try:
+            # Flet applies the control update before the client finishes laying
+            # out the new bubbles. Wait for that frame, then jump to the true
+            # end; repeat once so wrapped answer text is included in the extent.
+            await asyncio.sleep(0.05)
+            await transcript.scroll_to(offset=-1, duration=0)
+            await asyncio.sleep(0.05)
+            await transcript.scroll_to(offset=-1, duration=0)
+        except RuntimeError:
+            # The transcript can be detached while the application is closing.
+            return
 
     async def submit_input(_event=None) -> None:
         if state.is_busy:
@@ -188,11 +203,11 @@ def build_chat_composer(
         ]
         if not question and not document_files:
             if state.selected_files:
-                attachment_status.value = "У цій версії індексуються лише PDF і TXT."
+                attachment_status.value = translations("chat.documents_only")
                 attachment_status.color = ft.Colors.RED_400
                 attachment_status.visible = True
             else:
-                attachment_status.value = "Введіть запитання або додайте PDF чи TXT."
+                attachment_status.value = translations("chat.ask_or_attach")
                 attachment_status.color = palette.muted_text
                 attachment_status.visible = True
             page.update()
@@ -206,13 +221,16 @@ def build_chat_composer(
             message_field.value = ""
             render_messages()
         if document_files:
-            attachment_status.value = "Індексую документи…"
+            attachment_status.value = translations("chat.indexing")
         elif question:
-            attachment_status.value = "Шукаю в базі знань і готую відповідь…"
+            attachment_status.value = translations("chat.answering")
         attachment_status.color = palette.muted_text
         attachment_status.visible = True
         page.update()
+        if question:
+            await scroll_to_latest_message()
 
+        scroll_after_response = False
         try:
             ingestion_summary = ""
             ingestion_error: Exception | None = None
@@ -224,7 +242,7 @@ def build_chat_composer(
                 try:
                     results = await on_ingest(documents)
                     state.last_ingestion_results = results
-                    ingestion_summary = _summarize_ingestion(results)
+                    ingestion_summary = _summarize_ingestion(results, translations)
                     successful_paths = {
                         result.file_path
                         for result in results
@@ -240,7 +258,7 @@ def build_chat_composer(
                     ingestion_error = error
 
             if question:
-                attachment_status.value = "Шукаю в базі знань і готую відповідь…"
+                attachment_status.value = translations("chat.answering")
                 page.update()
                 try:
                     answer = await on_answer(question)
@@ -252,36 +270,39 @@ def build_chat_composer(
                         )
                     )
                     render_messages()
-                    await scroll_to_latest_message()
+                    scroll_after_response = True
                 except Exception as error:
                     state.messages.append(
                         ChatMessage(
                             role="assistant",
-                            text=f"Не вдалося отримати відповідь: {error}",
+                            text=translations("chat.answer_error", error=error),
                         )
                     )
                     render_messages()
-                    await scroll_to_latest_message()
+                    scroll_after_response = True
                     attachment_status.color = ft.Colors.RED_400
-                    attachment_status.value = f"Помилка пошуку або генерації: {error}"
+                    attachment_status.value = translations("chat.search_error", error=error)
                 else:
                     attachment_status.color = palette.accent
-                    attachment_status.value = "Відповідь готова."
+                    attachment_status.value = translations("chat.answer_ready")
 
             if ingestion_error is not None:
                 attachment_status.color = ft.Colors.RED_400
                 attachment_status.value = (
-                    f"Не вдалося проіндексувати документи: {ingestion_error}"
+                    translations("chat.ingest_error", error=ingestion_error)
                 )
             elif ingestion_summary and not question:
                 attachment_status.color = (
-                    ft.Colors.RED_400 if "помилок:" in ingestion_summary else palette.accent
+                    ft.Colors.RED_400
+                    if translations("chat.errors", count=0).split(":", 1)[0] + ":"
+                    in ingestion_summary
+                    else palette.accent
                 )
                 attachment_status.value = ingestion_summary
 
             if unsupported_files:
                 attachment_status.value += (
-                    f" Не індексовано зображень: {len(unsupported_files)}."
+                    translations("chat.image_count", count=len(unsupported_files))
                 )
         finally:
             state.is_busy = False
@@ -289,13 +310,15 @@ def build_chat_composer(
             render_attachments()
             render_messages()
             page.update()
+            if scroll_after_response:
+                await scroll_to_latest_message()
 
     def update_draft(_event) -> None:
         state.draft_text = message_field.value or ""
 
     message_field = ft.TextField(
         value=state.draft_text,
-        hint_text="Запитайте про документи або додайте PDF/TXT…",
+        hint_text=translations("chat.input_hint"),
         border=ft.NoInputBorder(),
         bgcolor=ft.Colors.TRANSPARENT,
         color=palette.text,
@@ -311,7 +334,7 @@ def build_chat_composer(
 
     send_button = ft.IconButton(
         icon=ft.Icons.ARROW_UPWARD,
-        tooltip="Надіслати вміст",
+        tooltip=translations("chat.send"),
         icon_color=ft.Colors.WHITE,
         bgcolor=palette.accent,
         icon_size=18,
@@ -330,7 +353,7 @@ def build_chat_composer(
             controls=[
                 ft.IconButton(
                     icon=ft.Icons.ATTACH_FILE,
-                    tooltip="Додати PDF, TXT або зображення",
+                    tooltip=translations("chat.attach"),
                     icon_size=19,
                     icon_color=palette.muted_text,
                     hover_color=palette.surface_alt,
@@ -354,7 +377,7 @@ def build_chat_composer(
                 prompt_field,
                 attachment_status,
                 ft.Text(
-                    "PDF, TXT, зображення · перетягніть сюди з Explorer",
+                    translations("chat.drop_hint"),
                     size=10,
                     color=palette.subtle_text,
                 ),
@@ -374,6 +397,7 @@ def build_chat_composer(
 
 def _summarize_ingestion(
     results: tuple[DocumentIngestionResult, ...],
+    translations: Translations,
 ) -> str:
     completed_count = sum(
         result.status is IngestionStatus.COMPLETE for result in results
@@ -384,11 +408,11 @@ def _summarize_ingestion(
     failed_results = [
         result for result in results if result.status is IngestionStatus.FAILED
     ]
-    summary_parts = [f"Проіндексовано: {completed_count}"]
+    summary_parts = [translations("chat.ingested", count=completed_count)]
     if duplicate_count:
-        summary_parts.append(f"дублікатів пропущено: {duplicate_count}")
+        summary_parts.append(translations("chat.duplicates", count=duplicate_count))
     if failed_results:
-        summary_parts.append(f"помилок: {len(failed_results)}")
+        summary_parts.append(translations("chat.errors", count=len(failed_results)))
         if failed_results[0].error is not None:
             summary_parts.append(failed_results[0].error.message)
     return "; ".join(summary_parts) + "."

@@ -8,12 +8,15 @@ from ai_assistant.services.settings.credentials import (
 )
 from ai_assistant.services.settings.models import AppSettings, OcrSettings
 from ai_assistant.services.settings.store import SettingsStore
+from ai_assistant.i18n import SUPPORTED_LANGUAGES, Translations
 
 __all__ = [
     "AppSettings",
     "CredentialStore",
     "OcrSettings",
     "SettingsStore",
+    "SUPPORTED_LANGUAGES",
+    "Translations",
     "UnavailableCredentialStore",
     "WindowsCredentialStore",
     "create_credential_store",

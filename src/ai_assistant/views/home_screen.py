@@ -13,6 +13,7 @@ from ai_assistant.components.chat_messages import (
     create_chat_transcript,
     update_chat_transcript,
 )
+from ai_assistant.i18n import Translations
 from ai_assistant.services.answering.models import AssistantAnswer
 from ai_assistant.services.ingestion import DocumentIngestionResult, DocumentInput
 from ai_assistant.theme import ThemePalette
@@ -22,6 +23,7 @@ def build_home_screen(
     page: ft.Page,
     palette: ThemePalette,
     *,
+    translations: Translations | None = None,
     is_dark: bool,
     on_toggle_theme: Callable,
     on_open_settings: Callable,
@@ -33,18 +35,20 @@ def build_home_screen(
     on_answer: Callable[[str], Awaitable[AssistantAnswer]],
 ) -> ft.Container:
     """Compose the greeting, conversation, and document question composer."""
+    translations = translations or Translations()
     header = build_app_header(
         palette,
         is_dark=is_dark,
+        translations=translations,
         on_toggle_theme=on_toggle_theme,
         on_open_settings=on_open_settings,
     )
     greeting = ft.Column(
         spacing=7,
         controls=[
-            ft.Text("Вітаю!", size=27, weight=ft.FontWeight.W_700, color=palette.text),
+            ft.Text(translations("home.welcome"), size=27, weight=ft.FontWeight.W_700, color=palette.text),
             ft.Text(
-                "З чим допомогти сьогодні? Запитайте про свої документи або попросіть короткий огляд.",
+                translations("home.intro"),
                 size=13,
                 color=palette.muted_text,
                 max_lines=2,
@@ -52,10 +56,11 @@ def build_home_screen(
         ],
     )
     chat_transcript = create_chat_transcript()
-    update_chat_transcript(chat_transcript, palette, composer_state.messages)
+    update_chat_transcript(chat_transcript, palette, composer_state.messages, translations)
     chat_composer = build_chat_composer(
         page,
         palette,
+        translations,
         file_picker,
         composer_state,
         on_ingest,
@@ -82,7 +87,7 @@ def build_home_screen(
                     controls=[
                         ft.Icon(ft.Icons.SHIELD_OUTLINED, size=13, color=palette.subtle_text),
                         ft.Text(
-                            "Відповіді з посиланнями на джерела",
+                            translations("home.sources"),
                             size=10,
                             color=palette.subtle_text,
                         ),

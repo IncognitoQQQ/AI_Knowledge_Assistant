@@ -15,3 +15,4 @@ class OcrSettings:
 @dataclass(frozen=True, slots=True)
 class AppSettings:
     ocr: OcrSettings = field(default_factory=OcrSettings)
+    language: str = "ua"

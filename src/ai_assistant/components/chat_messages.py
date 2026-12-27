@@ -7,6 +7,7 @@ from typing import Literal
 
 import flet as ft
 
+from ai_assistant.i18n import Translations
 from ai_assistant.services.answering.models import SourceCitation
 from ai_assistant.theme import ThemePalette
 
@@ -29,6 +30,7 @@ def update_chat_transcript(
     transcript: ft.Column,
     palette: ThemePalette,
     messages: list[ChatMessage],
+    translations: Translations,
 ) -> None:
     """Refresh the conversation panel after a message is added."""
     if not messages:
@@ -37,7 +39,7 @@ def update_chat_transcript(
                 expand=True,
                 alignment=ft.Alignment.CENTER,
                 content=ft.Text(
-                    "Додайте PDF або TXT і поставте запитання про їхній вміст.",
+                    translations("home.empty"),
                     size=12,
                     color=palette.subtle_text,
                     text_align=ft.TextAlign.CENTER,
@@ -46,11 +48,14 @@ def update_chat_transcript(
         ]
     else:
         transcript.controls = [
-            _build_message_bubble(message, palette) for message in messages
+            _build_message_bubble(message, palette, translations)
+            for message in messages
         ]
 
 
-def _build_message_bubble(message: ChatMessage, palette: ThemePalette) -> ft.Row:
+def _build_message_bubble(
+    message: ChatMessage, palette: ThemePalette, translations: Translations
+) -> ft.Row:
     is_user_message = message.role == "user"
     bubble_color = palette.accent_surface if is_user_message else palette.surface
     text_color = palette.text
@@ -59,11 +64,13 @@ def _build_message_bubble(message: ChatMessage, palette: ThemePalette) -> ft.Row
     ]
     if message.sources:
         source_labels = [
-            _format_source_label(source) for source in message.sources
+            _format_source_label(source, translations) for source in message.sources
         ]
         content_controls.append(
             ft.Text(
-                "Джерела: " + "; ".join(source_labels),
+                translations(
+                    "home.source_label", sources="; ".join(source_labels)
+                ),
                 size=9,
                 color=palette.muted_text,
                 selectable=True,
@@ -93,9 +100,12 @@ def _build_message_bubble(message: ChatMessage, palette: ThemePalette) -> ft.Row
     )
 
 
-def _format_source_label(source: SourceCitation) -> str:
+def _format_source_label(source: SourceCitation, translations: Translations) -> str:
     page_label = (
-        " стор. " + ", ".join(str(page) for page in source.page_numbers)
+        translations(
+            "source.page",
+            pages=", ".join(str(page) for page in source.page_numbers),
+        )
         if source.page_numbers
         else ""
     )

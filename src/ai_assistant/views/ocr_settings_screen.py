@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import flet as ft
 
+from ai_assistant.i18n import Translations
 from ai_assistant.components.settings import build_settings_section
 from ai_assistant.services.ingestion.ocr import create_ocr_provider
 from ai_assistant.services.settings import (
@@ -21,22 +22,23 @@ def build_ocr_settings_screen(
     *,
     settings_store: SettingsStore,
     on_back: Callable,
+    translations: Translations,
 ) -> ft.Container:
     """Build OCR configuration controls and save handlers."""
     current_settings = settings_store.load()
     current_ocr = current_settings.ocr
 
-    ocr_enabled_switch = ft.Switch(value=current_ocr.enabled, label="Увімкнути OCR")
+    ocr_enabled_switch = ft.Switch(value=current_ocr.enabled, label=translations("ocr.enabled"))
     executable_path_field = ft.TextField(
-        label="Шлях до Tesseract",
+        label=translations("ocr.executable"),
         value=current_ocr.executable_path,
-        hint_text="Порожнє значення — знайти tesseract у PATH",
+        hint_text=translations("ocr.executable_hint"),
         dense=True,
     )
     language_data_path_field = ft.TextField(
-        label="Тека мовних моделей",
+        label=translations("ocr.data_path"),
         value=current_ocr.language_data_path,
-        hint_text=r"Наприклад, C:\Program Files\Tesseract-OCR\tessdata",
+        hint_text=translations("ocr.data_hint"),
         dense=True,
     )
     language_choices = ft.Row(spacing=8, wrap=True, controls=[])
@@ -78,9 +80,9 @@ def build_ocr_settings_screen(
             for language in available_languages
         ]
         available_languages_text.value = (
-            f"Знайдено наборів: {len(available_languages)}."
+            translations("ocr.found", count=len(available_languages))
             if available_languages
-            else "Мовні моделі не знайдено. Вкажіть теку з .traineddata файлами."
+            else translations("ocr.not_found")
         )
         if _event is not None:
             language_choices.update()
@@ -95,11 +97,12 @@ def build_ocr_settings_screen(
             if checkbox.value
         )
         if ocr_enabled_switch.value and not selected_languages:
-            ocr_status.value = "Оберіть щонайменше один доступний мовний набір."
+            ocr_status.value = translations("ocr.choose_one")
             ocr_status.color = ft.Colors.RED_400
             ocr_status.update()
             return
         updated_settings = AppSettings(
+            language=current_settings.language,
             ocr=OcrSettings(
                 enabled=bool(ocr_enabled_switch.value),
                 provider_name=current_ocr.provider_name,
@@ -117,12 +120,12 @@ def build_ocr_settings_screen(
                 checkbox.value = checkbox.data in current_languages
             language_choices.update()
             available_languages_text.value = _available_languages_message(
-                updated_settings.ocr
+                updated_settings.ocr, translations
             )
-            ocr_status.value = "Налаштування OCR збережено."
+            ocr_status.value = translations("ocr.saved")
             ocr_status.color = palette.accent
         except Exception as error:
-            ocr_status.value = f"Не вдалося зберегти налаштування: {error}"
+            ocr_status.value = translations("ocr.save_error", error=error)
             ocr_status.color = ft.Colors.RED_400
         page_update = getattr(ocr_status, "update", None)
         if page_update:
@@ -131,11 +134,11 @@ def build_ocr_settings_screen(
 
     ocr_section = build_settings_section(
         "OCR",
-        "Локально розпізнає сторінки PDF без текстового шару.",
+        translations("ocr.description"),
         palette,
         [
             ft.Text(
-                f"Провайдер: {current_ocr.provider_name}",
+                translations("ocr.provider", provider=current_ocr.provider_name),
                 size=11,
                 color=palette.muted_text,
             ),
@@ -143,14 +146,14 @@ def build_ocr_settings_screen(
             executable_path_field,
             language_data_path_field,
             ft.OutlinedButton(
-                "Знайти мовні набори",
+                translations("ocr.find"),
                 icon=ft.Icons.FOLDER_OPEN_OUTLINED,
                 on_click=refresh_language_models,
             ),
-            ft.Text("Доступні мови", size=11, color=palette.text),
+            ft.Text(translations("ocr.available"), size=11, color=palette.text),
             language_choices,
             available_languages_text,
-            ft.FilledButton("Зберегти OCR", icon=ft.Icons.SAVE_OUTLINED, on_click=save_ocr_settings),
+            ft.FilledButton(translations("ocr.save"), icon=ft.Icons.SAVE_OUTLINED, on_click=save_ocr_settings),
             ocr_status,
         ],
     )
@@ -168,7 +171,7 @@ def build_ocr_settings_screen(
                     controls=[
                         ft.IconButton(
                             icon=ft.Icons.ARROW_BACK,
-                            tooltip="Назад",
+                            tooltip=translations("settings.back"),
                             icon_color=palette.text,
                             on_click=on_back,
                         ),
@@ -186,11 +189,13 @@ def build_ocr_settings_screen(
     )
 
 
-def _available_languages_message(ocr_settings: OcrSettings) -> str:
+def _available_languages_message(
+    ocr_settings: OcrSettings, translations: Translations
+) -> str:
     try:
         available_languages = create_ocr_provider(ocr_settings).available_languages()
     except RuntimeError:
-        return f"OCR-провайдер '{ocr_settings.provider_name}' не зареєстровано."
+        return translations("ocr.provider_missing", provider=ocr_settings.provider_name)
     if not available_languages:
-        return "Мовні моделі не знайдено у вказаній теці."
-    return "Знайдені мовні набори: " + ", ".join(available_languages)
+        return translations("ocr.models_missing")
+    return translations("ocr.models_found", languages=", ".join(available_languages))

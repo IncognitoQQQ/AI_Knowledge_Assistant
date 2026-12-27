@@ -13,3 +13,9 @@ dependencies = [
     "psycopg[binary]>=3.2.0",
     "pypdfium2>=4.30.0",
 ]
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.package-data]
+ai_assistant = ["locales/*.json"]

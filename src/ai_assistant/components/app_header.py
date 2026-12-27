@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 import flet as ft
 
+from ai_assistant.i18n import Translations
 from ai_assistant.theme import ThemePalette
 
 
@@ -28,6 +29,7 @@ def build_app_header(
     palette: ThemePalette,
     *,
     is_dark: bool,
+    translations: Translations,
     on_toggle_theme: Callable,
     on_open_settings: Callable,
 ) -> ft.Row:
@@ -53,7 +55,7 @@ def build_app_header(
                         color=palette.text,
                     ),
                     ft.Text(
-                        "ASSISTANT",
+                        translations("brand.assistant"),
                         size=9,
                         weight=ft.FontWeight.W_600,
                         color=palette.muted_text,
@@ -68,17 +70,17 @@ def build_app_header(
     actions = ft.Row(
         spacing=0,
         controls=[
-            _build_header_action(ft.Icons.SEARCH, "Пошук", palette),
-            _build_header_action(ft.Icons.HISTORY, "Історія", palette),
+            _build_header_action(ft.Icons.SEARCH, translations("header.search"), palette),
+            _build_header_action(ft.Icons.HISTORY, translations("header.history"), palette),
             _build_header_action(
                 ft.Icons.SETTINGS_OUTLINED,
-                "Налаштування",
+                translations("header.settings"),
                 palette,
                 on_click=on_open_settings,
             ),
             _build_header_action(
                 ft.Icons.LIGHT_MODE if is_dark else ft.Icons.DARK_MODE,
-                "Світла / темна тема",
+                translations("header.theme"),
                 palette,
                 on_click=on_toggle_theme,
             ),

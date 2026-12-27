@@ -54,15 +54,16 @@ class ApplicationRuntime:
             raise RuntimeError("Застосунок завершує роботу.")
         if self._database_url is None:
             raise RuntimeError("Локальна база PostgreSQL ще не запущена.")
-
         self._active_operations += 1
         self._operations_idle.clear()
         ingestion_service = None
         try:
+            database_url = await asyncio.to_thread(self._database.ensure_running)
+            self._database_url = database_url
             ingestion_service = create_ingestion_service(
                 self.settings_store,
                 self.credential_store,
-                database_url=self._database_url,
+                database_url=database_url,
             )
             return await ingestion_service.ingest_files(documents)
         finally:
@@ -89,9 +90,11 @@ class ApplicationRuntime:
         self._operations_idle.clear()
         query_service = None
         try:
+            database_url = await asyncio.to_thread(self._database.ensure_running)
+            self._database_url = database_url
             query_service = create_knowledge_query_service(
                 api_key,
-                self._database_url,
+                database_url,
             )
             return await query_service.answer(question)
         finally:

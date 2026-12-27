@@ -9,6 +9,7 @@ import flet as ft
 from ai_assistant.application.runtime import ApplicationRuntime
 from ai_assistant.application.view_router import ViewRouter
 from ai_assistant.components import ChatComposerState
+from ai_assistant.i18n import Translations
 from ai_assistant.theme import get_palette
 
 
@@ -27,6 +28,8 @@ class DesktopApplication:
     async def run(self, page: ft.Page) -> None:
         """Initialize the user interface and wait for database startup."""
         self._configure_page(page)
+        translations = Translations(self._runtime.settings_store.load().language)
+        page.title = translations("app.title")
         file_picker = ft.FilePicker()
         page.services.append(file_picker)
         composer_state = ChatComposerState()
@@ -39,7 +42,7 @@ class DesktopApplication:
             on_ingest=self._runtime.ingest,
             on_answer=self._runtime.answer,
         )
-        self._show_database_startup(page)
+        self._show_database_startup(page, translations)
         page.window.prevent_close = True
         page.window.on_event = self._handle_window_event(page)
 
@@ -47,7 +50,7 @@ class DesktopApplication:
             await self._runtime.wait_for_database()
         except Exception as error:
             if not self._is_shutting_down:
-                self._show_database_error(page, error)
+                self._show_database_error(page, error, translations)
             return
         if self._is_shutting_down:
             return
@@ -72,7 +75,7 @@ class DesktopApplication:
         page.window.alignment = ft.Alignment.BOTTOM_RIGHT
         page.window.resizable = True
 
-    def _show_database_startup(self, page: ft.Page) -> None:
+    def _show_database_startup(self, page: ft.Page, translations: Translations) -> None:
         page.add(
             ft.Container(
                 expand=True,
@@ -82,13 +85,15 @@ class DesktopApplication:
                     alignment=ft.MainAxisAlignment.CENTER,
                     controls=[
                         ft.ProgressRing(),
-                        ft.Text("Запускаємо локальну базу знань…"),
+                        ft.Text(translations("app.database_starting")),
                     ],
                 ),
             )
         )
 
-    def _show_database_error(self, page: ft.Page, error: Exception) -> None:
+    def _show_database_error(
+        self, page: ft.Page, error: Exception, translations: Translations
+    ) -> None:
         page.controls.clear()
         page.add(
             ft.Container(
@@ -100,7 +105,7 @@ class DesktopApplication:
                     alignment=ft.MainAxisAlignment.CENTER,
                     controls=[
                         ft.Icon(ft.Icons.ERROR_OUTLINE, color=ft.Colors.RED_400),
-                        ft.Text("Не вдалося запустити локальну базу", size=18),
+                        ft.Text(translations("app.database_error"), size=18),
                         ft.Text(str(error), text_align=ft.TextAlign.CENTER),
                     ],
                 ),

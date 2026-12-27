@@ -21,7 +21,12 @@ class ChunkReranker(Protocol):
 
 
 class SimilarityReranker:
-    """Return candidates in descending vector similarity, applying a score floor."""
+    """Rank by similarity while keeping one document from dominating evidence."""
+
+    def __init__(self, max_per_document: int = 2) -> None:
+        if max_per_document < 1:
+            raise ValueError("Ліміт фрагментів на документ має бути більшим за нуль.")
+        self._max_per_document = max_per_document
 
     def rerank(
         self,
@@ -43,4 +48,14 @@ class SimilarityReranker:
             key=lambda candidate: candidate.similarity,
             reverse=True,
         )
-        return tuple(ranked_candidates[:limit])
+        selected: list[VectorMatch] = []
+        counts_by_document: dict[str, int] = {}
+        for candidate in ranked_candidates:
+            document_count = counts_by_document.get(candidate.document_hash, 0)
+            if document_count >= self._max_per_document:
+                continue
+            selected.append(candidate)
+            counts_by_document[candidate.document_hash] = document_count + 1
+            if len(selected) == limit:
+                break
+        return tuple(selected)

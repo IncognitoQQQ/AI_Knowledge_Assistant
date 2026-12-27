@@ -7,6 +7,7 @@ from collections.abc import Callable
 import flet as ft
 
 from ai_assistant.components.settings import build_settings_navigation_tile
+from ai_assistant.i18n import Translations
 from ai_assistant.theme import ThemePalette
 
 
@@ -16,8 +17,10 @@ def build_settings_screen(
     on_back: Callable,
     on_open_ocr: Callable,
     on_open_embedding_model: Callable,
+    on_open_language: Callable,
+    translations: Translations,
 ) -> ft.Container:
-    """Build a settings menu that links to the OCR and embedding pages."""
+    """Build a settings menu that links to each configuration page."""
     return ft.Container(
         expand=True,
         padding=ft.Padding(18, 14, 18, 16),
@@ -31,12 +34,12 @@ def build_settings_screen(
                     controls=[
                         ft.IconButton(
                             icon=ft.Icons.ARROW_BACK,
-                            tooltip="На головну",
+                            tooltip=translations("settings.back_home"),
                             icon_color=palette.text,
                             on_click=on_back,
                         ),
                         ft.Text(
-                            "Налаштування",
+                            translations("settings.title"),
                             size=21,
                             weight=ft.FontWeight.W_700,
                             color=palette.text,
@@ -44,20 +47,27 @@ def build_settings_screen(
                     ],
                 ),
                 ft.Text(
-                    "Оберіть розділ, який потрібно налаштувати.",
+                    translations("settings.choose"),
                     size=11,
                     color=palette.muted_text,
                 ),
                 build_settings_navigation_tile(
+                    translations("settings.language"),
+                    translations("settings.language_description"),
+                    ft.Icons.LANGUAGE,
+                    palette,
+                    on_click=on_open_language,
+                ),
+                build_settings_navigation_tile(
                     "OCR",
-                    "Рушій Tesseract і мовні набори для сканованих PDF.",
+                    translations("settings.ocr_description"),
                     ft.Icons.DOCUMENT_SCANNER_OUTLINED,
                     palette,
                     on_click=on_open_ocr,
                 ),
                 build_settings_navigation_tile(
-                    "Embedding Model",
-                    "Ключ OpenAI для створення embeddings документів.",
+                    translations("embedding.title"),
+                    translations("settings.embedding_description"),
                     ft.Icons.KEY_OUTLINED,
                     palette,
                     on_click=on_open_embedding_model,

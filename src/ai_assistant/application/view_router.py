@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 
 import flet as ft
 
 from ai_assistant.components import ChatComposerState
+from ai_assistant.i18n import Translations
 from ai_assistant.services.ingestion import DocumentIngestionResult, DocumentInput
 from ai_assistant.services.answering.models import AssistantAnswer
 from ai_assistant.services.settings import CredentialStore, SettingsStore
@@ -15,6 +17,7 @@ from ai_assistant.views.embedding_model_settings_screen import (
     build_embedding_model_settings_screen,
 )
 from ai_assistant.views.home_screen import build_home_screen
+from ai_assistant.views.language_settings_screen import build_language_settings_screen
 from ai_assistant.views.ocr_settings_screen import build_ocr_settings_screen
 from ai_assistant.views.settings_screen import build_settings_screen
 
@@ -45,6 +48,8 @@ class ViewRouter:
         self._on_answer = on_answer
         self._is_dark = True
         self._active_view = "home"
+        self._language = self._settings_store.load().language
+        self._translations = Translations(self._language)
 
     def render(self) -> None:
         """Rebuild the current screen with the selected theme."""
@@ -56,23 +61,36 @@ class ViewRouter:
                 on_back=self.show_home,
                 on_open_ocr=self.show_ocr_settings,
                 on_open_embedding_model=self.show_embedding_model_settings,
+                on_open_language=self.show_language_settings,
+                translations=self._translations,
+            )
+        elif self._active_view == "language_settings":
+            screen = build_language_settings_screen(
+                palette,
+                language=self._language,
+                translations=self._translations,
+                on_back=self.show_settings,
+                on_change_language=self.change_language,
             )
         elif self._active_view == "ocr_settings":
             screen = build_ocr_settings_screen(
                 palette,
                 settings_store=self._settings_store,
                 on_back=self.show_settings,
+                translations=self._translations,
             )
         elif self._active_view == "embedding_model_settings":
             screen = build_embedding_model_settings_screen(
                 palette,
                 credential_store=self._credential_store,
                 on_back=self.show_settings,
+                translations=self._translations,
             )
         else:
             screen = build_home_screen(
                 self._page,
                 palette,
+                translations=self._translations,
                 is_dark=self._is_dark,
                 on_toggle_theme=self.toggle_theme,
                 on_open_settings=self.show_settings,
@@ -95,10 +113,24 @@ class ViewRouter:
     def show_embedding_model_settings(self, _event=None) -> None:
         self._show("embedding_model_settings")
 
+    def show_language_settings(self, _event=None) -> None:
+        self._show("language_settings")
+
     def toggle_theme(self, _event=None) -> None:
         self._is_dark = not self._is_dark
         self._page.theme_mode = ft.ThemeMode.DARK if self._is_dark else ft.ThemeMode.LIGHT
         self._page.bgcolor = get_palette(self._is_dark).background
+        self.render()
+
+    def change_language(self, event) -> None:
+        language = event.control.value
+        if language not in {"ua", "us"} or language == self._language:
+            return
+        settings = self._settings_store.load()
+        self._settings_store.save(replace(settings, language=language))
+        self._language = language
+        self._translations = Translations(language)
+        self._page.title = self._translations("app.title")
         self.render()
 
     def _show(self, view_name: str) -> None:

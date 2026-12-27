@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 import flet as ft
 
+from ai_assistant.i18n import Translations
 from ai_assistant.services import InputKind, classify_file
 from ai_assistant.theme import ThemePalette
 
@@ -38,6 +39,7 @@ class ChatAttachment:
 def build_attachment_chip(
     attachment: ChatAttachment,
     palette: ThemePalette,
+    translations: Translations,
     *,
     on_remove: Callable[[str], None],
 ) -> ft.Container:
@@ -48,7 +50,7 @@ def build_attachment_chip(
         if classified_file.kind is InputKind.IMAGE
         else ft.Icons.DESCRIPTION_OUTLINED
     )
-    size_label = _format_file_size(attachment.size)
+    size_label = _format_file_size(attachment.size, translations)
 
     return ft.Container(
         padding=ft.Padding(8, 5, 4, 5),
@@ -74,7 +76,7 @@ def build_attachment_chip(
                 ),
                 ft.IconButton(
                     icon=ft.Icons.CLOSE,
-                    tooltip="Прибрати файл",
+                    tooltip=translations("attachment.remove"),
                     icon_size=13,
                     icon_color=palette.muted_text,
                     on_click=lambda _event, key=attachment.key: on_remove(key),
@@ -84,10 +86,10 @@ def build_attachment_chip(
     )
 
 
-def _format_file_size(size_in_bytes: int | None) -> str:
+def _format_file_size(size_in_bytes: int | None, translations: Translations) -> str:
     """Format a file size for a compact attachment preview."""
     if size_in_bytes is None:
-        return "Перетягнуто"
+        return translations("attachment.dropped")
     if size_in_bytes < 1_000_000:
         return f"{max(size_in_bytes, 1) / 1_000:.0f} KB"
     return f"{size_in_bytes / 1_000_000:.1f} MB"

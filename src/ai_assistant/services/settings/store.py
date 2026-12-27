@@ -10,7 +10,7 @@ from ai_assistant.services.settings.models import AppSettings, OcrSettings
 
 
 class SettingsStore:
-    """Persist OCR preferences without storing document contents or API keys."""
+    """Persist application preferences without storing secrets or document data."""
 
     def __init__(self, settings_path: Path | None = None) -> None:
         self._settings_path = settings_path or self._default_settings_path()
@@ -35,13 +35,18 @@ class SettingsStore:
             raw_ocr = raw_settings.get("ocr", {})
             languages = raw_ocr.get("languages", ["ukr", "eng"])
             return AppSettings(
+                language=(
+                    str(raw_settings.get("language", "ua"))
+                    if raw_settings.get("language", "ua") in {"ua", "us"}
+                    else "ua"
+                ),
                 ocr=OcrSettings(
                     enabled=bool(raw_ocr.get("enabled", True)),
                     provider_name=str(raw_ocr.get("provider_name", "tesseract")),
                     executable_path=str(raw_ocr.get("executable_path", "")),
                     language_data_path=str(raw_ocr.get("language_data_path", "")),
                     languages=tuple(str(language) for language in languages),
-                )
+                ),
             )
         except (OSError, ValueError, TypeError, AttributeError):
             return AppSettings()
@@ -49,13 +54,14 @@ class SettingsStore:
     def save(self, settings: AppSettings) -> None:
         self._settings_path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
+            "language": settings.language if settings.language in {"ua", "us"} else "ua",
             "ocr": {
                 "enabled": settings.ocr.enabled,
                 "provider_name": settings.ocr.provider_name,
                 "executable_path": settings.ocr.executable_path,
                 "language_data_path": settings.ocr.language_data_path,
                 "languages": list(settings.ocr.languages),
-            }
+            },
         }
         temporary_path = self._settings_path.with_suffix(".tmp")
         temporary_path.write_text(

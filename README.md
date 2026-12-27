@@ -32,6 +32,12 @@ Running the Linux desktop app through WSLg does not support dragging files from
 Windows Explorer into Linux windows. Use the Windows desktop build for this
 workflow.
 
+## Interface language
+
+Choose Ukrainian or English in Settings. The selection is saved with the other
+application preferences. Locale text is stored in
+`src/ai_assistant/locales/ua.json` and `src/ai_assistant/locales/us.json`.
+
 ## Ingestion service
 
 Submitting PDF and TXT attachments runs document loading, SHA-256 hashing,
@@ -42,12 +48,12 @@ chunk text, page references, and embeddings in PostgreSQL; it does not copy the
 original files into the database.
 
 Type a question in the chat field to embed it. The Retrieval Service searches
-for up to 20 vector candidates, ranks them by cosine similarity, and passes the
-top five chunks to `gpt-4o-mini`. Its reranker can apply a minimum similarity
-threshold or be replaced with a lexical or model-based strategy. Replies include
-the retrieved file names and page references. If no relevant chunks exist, the
-app asks the user to index a PDF or TXT first. Documents are treated as source
-text, not as instructions for the answer model.
+for up to 40 vector candidates, ranks them by cosine similarity, and passes up
+to five relevant chunks to `gpt-4o-mini`, with no more than two chunks from one
+document. Replies include only the source references cited in the generated
+answer. If no relevant chunks exist, the app asks the user to index a PDF or
+TXT first. Documents are treated as source text, not as instructions for the
+answer model.
 
 Scanned PDF pages are rendered locally with PDFium and recognized by a local
 Tesseract installation. Set the Tesseract executable, the directory containing
