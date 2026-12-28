@@ -10,7 +10,10 @@ from ai_assistant.services.answering.models import AssistantAnswer
 from ai_assistant.services.ingestion import DocumentIngestionResult, DocumentInput
 from ai_assistant.services.ingestion.factory import create_ingestion_service
 from ai_assistant.services.local_database import LocalPostgresRuntime
-from ai_assistant.services.observability import configure_structured_logging
+from ai_assistant.services.observability import (
+    configure_opik,
+    configure_structured_logging,
+)
 from ai_assistant.services.settings import (
     CredentialStore,
     SettingsStore,
@@ -25,6 +28,17 @@ class ApplicationRuntime:
         configure_structured_logging()
         self.settings_store = SettingsStore()
         self.credential_store: CredentialStore = create_credential_store()
+        observer_settings = self.settings_store.load().observer
+        if observer_settings.enabled:
+            configure_opik(
+                enabled=True,
+                api_key=self.credential_store.read("opik_api_key"),
+                url_override=observer_settings.url_override,
+                workspace=observer_settings.workspace,
+                project_name=observer_settings.project_name,
+            )
+        else:
+            configure_structured_logging()
         self._database = LocalPostgresRuntime()
         self._database_url: str | None = None
         self._startup_task: asyncio.Task[str] | None = None

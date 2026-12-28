@@ -18,6 +18,8 @@ def build_settings_screen(
     on_open_ocr: Callable,
     on_open_embedding_model: Callable,
     on_open_language: Callable,
+    on_open_observer: Callable,
+    on_open_statistics: Callable,
     translations: Translations,
 ) -> ft.Container:
     """Build a settings menu that links to each configuration page."""
@@ -71,6 +73,20 @@ def build_settings_screen(
                     ft.Icons.KEY_OUTLINED,
                     palette,
                     on_click=on_open_embedding_model,
+                ),
+                build_settings_navigation_tile(
+                    "Observer",
+                    "Налаштування трасування Opik",
+                    ft.Icons.MONITOR_HEART_OUTLINED,
+                    palette,
+                    on_click=on_open_observer,
+                ),
+                build_settings_navigation_tile(
+                    "Статистика",
+                    "Метрики ingestion, retrieval і генерації",
+                    ft.Icons.QUERY_STATS,
+                    palette,
+                    on_click=on_open_statistics,
                 ),
             ],
         ),

@@ -6,7 +6,7 @@ import json
 import os
 from pathlib import Path
 
-from ai_assistant.services.settings.models import AppSettings, OcrSettings
+from ai_assistant.services.settings.models import AppSettings, ObserverSettings, OcrSettings
 
 
 class SettingsStore:
@@ -33,6 +33,7 @@ class SettingsStore:
         try:
             raw_settings = json.loads(self._settings_path.read_text(encoding="utf-8"))
             raw_ocr = raw_settings.get("ocr", {})
+            raw_observer = raw_settings.get("observer", {})
             languages = raw_ocr.get("languages", ["ukr", "eng"])
             return AppSettings(
                 language=(
@@ -46,6 +47,12 @@ class SettingsStore:
                     executable_path=str(raw_ocr.get("executable_path", "")),
                     language_data_path=str(raw_ocr.get("language_data_path", "")),
                     languages=tuple(str(language) for language in languages),
+                ),
+                observer=ObserverSettings(
+                    enabled=bool(raw_observer.get("enabled", False)),
+                    url_override=str(raw_observer.get("url_override", "")),
+                    workspace=str(raw_observer.get("workspace", "")),
+                    project_name=str(raw_observer.get("project_name", "AI Knowledge Assistant")),
                 ),
             )
         except (OSError, ValueError, TypeError, AttributeError):
@@ -61,6 +68,12 @@ class SettingsStore:
                 "executable_path": settings.ocr.executable_path,
                 "language_data_path": settings.ocr.language_data_path,
                 "languages": list(settings.ocr.languages),
+            },
+            "observer": {
+                "enabled": settings.observer.enabled,
+                "url_override": settings.observer.url_override,
+                "workspace": settings.observer.workspace,
+                "project_name": settings.observer.project_name,
             },
         }
         temporary_path = self._settings_path.with_suffix(".tmp")

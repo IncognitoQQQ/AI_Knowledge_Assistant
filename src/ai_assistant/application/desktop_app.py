@@ -28,6 +28,7 @@ class DesktopApplication:
     async def run(self, page: ft.Page) -> None:
         """Initialize the user interface and wait for database startup."""
         self._configure_page(page)
+        self._configure_window(page)
         translations = Translations(self._runtime.settings_store.load().language)
         page.title = translations("app.title")
         file_picker = ft.FilePicker()
@@ -55,7 +56,6 @@ class DesktopApplication:
         if self._is_shutting_down:
             return
 
-        self._configure_window(page)
         router.render()
 
     def _configure_page(self, page: ft.Page) -> None:

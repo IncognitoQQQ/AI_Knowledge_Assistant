@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 import threading
 from contextlib import AbstractContextManager
 from functools import wraps
@@ -40,10 +41,12 @@ class LocalPostgresRuntime:
     def start(self) -> str:
         """Initialize the cluster if needed, start PostgreSQL, and return its URI."""
         import embedded_postgres
+        import embedded_postgres._commands as postgres_commands
         import embedded_postgres.postgres_server as postgres_server
 
         with self._lock:
             if self._context is None:
+                _disable_postgres_console_windows(postgres_commands, postgres_server)
                 _allow_slow_postgres_start(postgres_server)
                 self._data_path.mkdir(parents=True, exist_ok=True)
                 context = embedded_postgres.get_server(str(self._data_path))
@@ -99,3 +102,28 @@ def _allow_slow_postgres_start(postgres_server: Any) -> None:
 
     pg_ctl_with_start_timeout._knowledge_assistant_timeout = True
     postgres_server.pg_ctl = pg_ctl_with_start_timeout
+
+
+def _disable_postgres_console_windows(
+    postgres_commands: Any, postgres_server: Any
+) -> None:
+    """Hide console windows created by bundled PostgreSQL commands on Windows."""
+    if os.name != "nt":
+        return
+
+    for command_name in postgres_commands.__all__:
+        command = getattr(postgres_commands, command_name)
+        if getattr(command, "_knowledge_assistant_no_console", False):
+            continue
+
+        @wraps(command)
+        def run_without_console(*args, _command=command, **kwargs):
+            kwargs["creationflags"] = (
+                kwargs.get("creationflags", 0) | subprocess.CREATE_NO_WINDOW
+            )
+            return _command(*args, **kwargs)
+
+        run_without_console._knowledge_assistant_no_console = True
+        setattr(postgres_commands, command_name, run_without_console)
+        if hasattr(postgres_server, command_name):
+            setattr(postgres_server, command_name, run_without_console)

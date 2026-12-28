@@ -15,6 +15,8 @@ import time
 from collections.abc import Iterator, Mapping
 from typing import Any
 
+from ai_assistant.services.observability.metrics_store import MetricsStore
+
 
 class JsonLogFormatter(logging.Formatter):
     """Format each log record as one machine-readable JSON object."""
@@ -77,8 +79,12 @@ class OperationSpan:
 class ObservabilityService:
     """Record structured lifecycle events and optional Opik spans."""
 
-    def __init__(self, opik_module: Any | None = None) -> None:
+    def __init__(
+        self, opik_module: Any | None = None, *, project_name: str | None = None
+    ) -> None:
         self._opik = opik_module
+        self._project_name = project_name
+        self.metrics_store = MetricsStore()
         self._logger = logging.getLogger("ai_assistant.observability")
 
     @contextlib.contextmanager
@@ -97,6 +103,7 @@ class ObservabilityService:
                         name=name,
                         type="tool",
                         metadata=safe_attributes,
+                        project_name=self._project_name,
                     )
                 )
             except Exception:
@@ -124,6 +131,13 @@ class ObservabilityService:
             if error_type is not None:
                 fields["error_type"] = error_type
             self._logger.info(name, extra={"event": name, "fields": fields})
+            try:
+                self.metrics_store.record(name, duration_ms, fields)
+            except Exception:
+                self._logger.exception(
+                    "metrics_persistence_failed",
+                    extra={"event": "metrics_persistence_failed"},
+                )
             try:
                 opik_context.close()
             except Exception:
@@ -156,4 +170,44 @@ def get_observability_service() -> ObservabilityService:
     if _observability_service is None:
         configure_structured_logging()
         _observability_service = ObservabilityService(_create_opik_module())
+    return _observability_service
+
+
+def configure_opik(
+    *,
+    enabled: bool,
+    api_key: str | None,
+    url_override: str,
+    workspace: str,
+    project_name: str,
+) -> ObservabilityService:
+    """Apply settings-page credentials and replace the active tracing client."""
+    global _observability_service
+    if enabled:
+        if api_key:
+            os.environ["OPIK_API_KEY"] = api_key
+        else:
+            os.environ.pop("OPIK_API_KEY", None)
+        if url_override.strip():
+            os.environ["OPIK_URL_OVERRIDE"] = url_override.strip()
+        else:
+            os.environ.pop("OPIK_URL_OVERRIDE", None)
+        if workspace.strip():
+            os.environ["OPIK_WORKSPACE"] = workspace.strip()
+        else:
+            os.environ.pop("OPIK_WORKSPACE", None)
+        os.environ["OPIK_PROJECT_NAME"] = project_name.strip() or "AI Knowledge Assistant"
+    else:
+        for variable_name in (
+            "OPIK_API_KEY",
+            "OPIK_URL_OVERRIDE",
+            "OPIK_WORKSPACE",
+            "OPIK_PROJECT_NAME",
+        ):
+            os.environ.pop(variable_name, None)
+    configure_structured_logging()
+    _observability_service = ObservabilityService(
+        _create_opik_module() if enabled else None,
+        project_name=project_name.strip() or "AI Knowledge Assistant",
+    )
     return _observability_service

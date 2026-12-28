@@ -19,6 +19,9 @@ from ai_assistant.views.embedding_model_settings_screen import (
 from ai_assistant.views.home_screen import build_home_screen
 from ai_assistant.views.language_settings_screen import build_language_settings_screen
 from ai_assistant.views.ocr_settings_screen import build_ocr_settings_screen
+from ai_assistant.views.observer_settings_screen import build_observer_settings_screen
+from ai_assistant.services.observability import get_observability_service
+from ai_assistant.views.statistics_screen import build_statistics_screen
 from ai_assistant.views.settings_screen import build_settings_screen
 
 
@@ -62,6 +65,8 @@ class ViewRouter:
                 on_open_ocr=self.show_ocr_settings,
                 on_open_embedding_model=self.show_embedding_model_settings,
                 on_open_language=self.show_language_settings,
+                on_open_observer=self.show_observer_settings,
+                on_open_statistics=self.show_statistics,
                 translations=self._translations,
             )
         elif self._active_view == "language_settings":
@@ -85,6 +90,20 @@ class ViewRouter:
                 credential_store=self._credential_store,
                 on_back=self.show_settings,
                 translations=self._translations,
+            )
+        elif self._active_view == "observer_settings":
+            screen = build_observer_settings_screen(
+                palette,
+                settings_store=self._settings_store,
+                credential_store=self._credential_store,
+                on_back=self.show_settings,
+            )
+        elif self._active_view == "statistics":
+            screen = build_statistics_screen(
+                palette,
+                metrics=get_observability_service().metrics_store.snapshot(),
+                on_back=self.show_settings,
+                on_refresh=lambda _event: self._show("statistics"),
             )
         else:
             screen = build_home_screen(
@@ -115,6 +134,12 @@ class ViewRouter:
 
     def show_language_settings(self, _event=None) -> None:
         self._show("language_settings")
+
+    def show_observer_settings(self, _event=None) -> None:
+        self._show("observer_settings")
+
+    def show_statistics(self, _event=None) -> None:
+        self._show("statistics")
 
     def toggle_theme(self, _event=None) -> None:
         self._is_dark = not self._is_dark
