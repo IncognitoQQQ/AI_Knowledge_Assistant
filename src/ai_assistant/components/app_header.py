@@ -32,8 +32,9 @@ def build_app_header(
     translations: Translations,
     on_toggle_theme: Callable,
     on_open_settings: Callable,
+    on_open_history: Callable | None = None,
 ) -> ft.Row:
-    """Build the brand area and the four top-level action icons."""
+    """Build the brand area and the top-level action icons."""
     brand = ft.Row(
         spacing=10,
         controls=[
@@ -70,8 +71,12 @@ def build_app_header(
     actions = ft.Row(
         spacing=0,
         controls=[
-            _build_header_action(ft.Icons.SEARCH, translations("header.search"), palette),
-            _build_header_action(ft.Icons.HISTORY, translations("header.history"), palette),
+            _build_header_action(
+                ft.Icons.HISTORY,
+                translations("header.history"),
+                palette,
+                on_click=on_open_history,
+            ),
             _build_header_action(
                 ft.Icons.SETTINGS_OUTLINED,
                 translations("header.settings"),

@@ -27,12 +27,14 @@ def build_home_screen(
     is_dark: bool,
     on_toggle_theme: Callable,
     on_open_settings: Callable,
+    on_open_history: Callable | None = None,
     file_picker: ft.FilePicker,
     composer_state: ChatComposerState,
     on_ingest: Callable[
         [tuple[DocumentInput, ...]], Awaitable[tuple[DocumentIngestionResult, ...]]
     ],
     on_answer: Callable[[str], Awaitable[AssistantAnswer]],
+    on_messages_changed: Callable[[ChatComposerState], None] | None = None,
 ) -> ft.Container:
     """Compose the greeting, conversation, and document question composer."""
     translations = translations or Translations()
@@ -42,6 +44,7 @@ def build_home_screen(
         translations=translations,
         on_toggle_theme=on_toggle_theme,
         on_open_settings=on_open_settings,
+        on_open_history=on_open_history,
     )
     greeting = ft.Column(
         spacing=7,
@@ -65,6 +68,7 @@ def build_home_screen(
         composer_state,
         on_ingest,
         on_answer,
+        on_messages_changed or (lambda _state: None),
         chat_transcript,
     )
 

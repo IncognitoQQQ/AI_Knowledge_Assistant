@@ -10,6 +10,7 @@ from ai_assistant.services.answering.models import AssistantAnswer
 from ai_assistant.services.ingestion import DocumentIngestionResult, DocumentInput
 from ai_assistant.services.ingestion.factory import create_ingestion_service
 from ai_assistant.services.local_database import LocalPostgresRuntime
+from ai_assistant.services.chat_history import ChatHistoryStore
 from ai_assistant.services.observability import (
     configure_opik,
     configure_structured_logging,
@@ -27,6 +28,7 @@ class ApplicationRuntime:
     def __init__(self) -> None:
         configure_structured_logging()
         self.settings_store = SettingsStore()
+        self.chat_history_store = ChatHistoryStore()
         self.credential_store: CredentialStore = create_credential_store()
         observer_settings = self.settings_store.load().observer
         if observer_settings.enabled:

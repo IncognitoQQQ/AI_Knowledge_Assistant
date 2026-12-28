@@ -40,6 +40,7 @@ class DesktopApplication:
             composer_state=composer_state,
             settings_store=self._runtime.settings_store,
             credential_store=self._runtime.credential_store,
+            chat_history_store=self._runtime.chat_history_store,
             on_ingest=self._runtime.ingest,
             on_answer=self._runtime.answer,
         )
@@ -117,6 +118,23 @@ class DesktopApplication:
             if event.type is not ft.WindowEventType.CLOSE or self._is_shutting_down:
                 return
             self._is_shutting_down = True
+            translations = Translations(self._runtime.settings_store.load().language)
+            page.controls.clear()
+            page.add(
+                ft.Container(
+                    expand=True,
+                    alignment=ft.Alignment.CENTER,
+                    content=ft.Column(
+                        horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                        alignment=ft.MainAxisAlignment.CENTER,
+                        controls=[
+                            ft.ProgressRing(),
+                            ft.Text(translations("app.shutting_down")),
+                        ],
+                    ),
+                )
+            )
+            page.update()
             await self._runtime.stop()
             page.window.prevent_close = False
             await page.window.close()

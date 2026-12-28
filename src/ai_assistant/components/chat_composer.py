@@ -34,6 +34,7 @@ class ChatComposerState:
     draft_text: str = ""
     selected_files: list[ChatAttachment] = field(default_factory=list)
     messages: list[ChatMessage] = field(default_factory=list)
+    conversation_id: str | None = None
     last_ingestion_results: tuple[DocumentIngestionResult, ...] = ()
     is_busy: bool = False
 
@@ -48,6 +49,7 @@ def build_chat_composer(
         [tuple[DocumentInput, ...]], Awaitable[tuple[DocumentIngestionResult, ...]]
     ],
     on_answer: Callable[[str], Awaitable[AssistantAnswer]],
+    on_messages_changed: Callable[[ChatComposerState], None],
     transcript: ft.Column,
 ) -> ftd.Dropzone:
     """Build a composer that accepts typed text, picked files, and file drops."""
@@ -217,6 +219,7 @@ def build_chat_composer(
         send_button.disabled = True
         if question:
             state.messages.append(ChatMessage(role="user", text=question))
+            on_messages_changed(state)
             state.draft_text = ""
             message_field.value = ""
             render_messages()
@@ -269,6 +272,7 @@ def build_chat_composer(
                             sources=answer.sources,
                         )
                     )
+                    on_messages_changed(state)
                     render_messages()
                     scroll_after_response = True
                 except Exception as error:
@@ -278,6 +282,7 @@ def build_chat_composer(
                             text=translations("chat.answer_error", error=error),
                         )
                     )
+                    on_messages_changed(state)
                     render_messages()
                     scroll_after_response = True
                     attachment_status.color = ft.Colors.RED_400

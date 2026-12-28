@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import replace
+import sqlite3
+import sys
 
 import flet as ft
 
@@ -11,12 +13,14 @@ from ai_assistant.components import ChatComposerState
 from ai_assistant.i18n import Translations
 from ai_assistant.services.ingestion import DocumentIngestionResult, DocumentInput
 from ai_assistant.services.answering.models import AssistantAnswer
+from ai_assistant.services.chat_history import ChatHistoryStore
 from ai_assistant.services.settings import CredentialStore, SettingsStore
 from ai_assistant.theme import get_palette
 from ai_assistant.views.embedding_model_settings_screen import (
     build_embedding_model_settings_screen,
 )
 from ai_assistant.views.home_screen import build_home_screen
+from ai_assistant.views.history_screen import build_history_screen
 from ai_assistant.views.language_settings_screen import build_language_settings_screen
 from ai_assistant.views.ocr_settings_screen import build_ocr_settings_screen
 from ai_assistant.views.observer_settings_screen import build_observer_settings_screen
@@ -36,6 +40,7 @@ class ViewRouter:
         composer_state: ChatComposerState,
         settings_store: SettingsStore,
         credential_store: CredentialStore,
+        chat_history_store: ChatHistoryStore,
         on_ingest: Callable[
             [tuple[DocumentInput, ...]],
             Awaitable[tuple[DocumentIngestionResult, ...]],
@@ -47,6 +52,7 @@ class ViewRouter:
         self._composer_state = composer_state
         self._settings_store = settings_store
         self._credential_store = credential_store
+        self._chat_history_store = chat_history_store
         self._on_ingest = on_ingest
         self._on_answer = on_answer
         self._is_dark = True
@@ -68,6 +74,16 @@ class ViewRouter:
                 on_open_observer=self.show_observer_settings,
                 on_open_statistics=self.show_statistics,
                 translations=self._translations,
+            )
+        elif self._active_view == "history":
+            screen = build_history_screen(
+                palette,
+                page=self._page,
+                chat_store=self._chat_history_store,
+                translations=self._translations,
+                on_back=self.show_home,
+                on_new_chat=self.start_new_chat,
+                on_open_chat=self.open_chat,
             )
         elif self._active_view == "language_settings":
             screen = build_language_settings_screen(
@@ -113,10 +129,12 @@ class ViewRouter:
                 is_dark=self._is_dark,
                 on_toggle_theme=self.toggle_theme,
                 on_open_settings=self.show_settings,
+                on_open_history=self.show_history,
                 file_picker=self._file_picker,
                 composer_state=self._composer_state,
                 on_ingest=self._on_ingest,
                 on_answer=self._on_answer,
+                on_messages_changed=self.save_current_chat,
             )
         self._page.add(screen)
 
@@ -125,6 +143,36 @@ class ViewRouter:
 
     def show_settings(self, _event=None) -> None:
         self._show("settings")
+
+    def show_history(self, _event=None) -> None:
+        self._show("history")
+
+    def open_chat(self, conversation_id: str) -> None:
+        self._composer_state.conversation_id = conversation_id
+        self._composer_state.messages = self._chat_history_store.load_messages(
+            conversation_id
+        )
+        self._composer_state.draft_text = ""
+        self._composer_state.selected_files.clear()
+        self._composer_state.last_ingestion_results = ()
+        self._show("home")
+
+    def start_new_chat(self, _event=None) -> None:
+        self._composer_state.conversation_id = None
+        self._composer_state.messages.clear()
+        self._composer_state.draft_text = ""
+        self._composer_state.selected_files.clear()
+        self._composer_state.last_ingestion_results = ()
+        self._show("home")
+
+    def save_current_chat(self, state: ChatComposerState) -> None:
+        """Persist transcript changes without exposing chat text to a model."""
+        try:
+            state.conversation_id = self._chat_history_store.save_messages(
+                state.conversation_id, state.messages
+            )
+        except (OSError, sqlite3.Error) as error:
+            print(f"[chat-history] save_failed={error}", file=sys.stderr, flush=True)
 
     def show_ocr_settings(self, _event=None) -> None:
         self._show("ocr_settings")
