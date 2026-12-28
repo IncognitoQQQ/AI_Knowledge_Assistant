@@ -59,12 +59,17 @@ class SemanticChunker:
         sentences = re.split(r"(?<=[.!?。！？])\s+", paragraph)
         pieces: list[str] = []
         current_sentences: list[str] = []
+
         for sentence in sentences:
             proposed_text = " ".join([*current_sentences, sentence])
             if current_sentences and self._count_tokens(proposed_text) > self._target_token_count:
                 pieces.append(" ".join(current_sentences))
                 current_sentences = []
             if self._count_tokens(sentence) > self._target_token_count:
+                if current_sentences:
+                    pieces.append(" ".join(current_sentences))
+                    current_sentences = []
+
                 words = sentence.split()
                 word_group: list[str] = []
                 for word in words:

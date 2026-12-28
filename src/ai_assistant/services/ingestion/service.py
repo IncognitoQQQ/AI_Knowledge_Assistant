@@ -98,7 +98,7 @@ class IngestionService:
         if not file_path.is_file():
             raise FileNotFoundError("Файл недоступний за вказаним шляхом.")
         content = await asyncio.to_thread(file_path.read_bytes)
-        content_hash = sha256_bytes(content)
+        content_hash = await asyncio.to_thread(sha256_bytes, content)
         if self._vector_store is not None:
             indexed_file_name = await self._vector_store.find_document(content_hash)
             if indexed_file_name is not None:
@@ -120,7 +120,10 @@ class IngestionService:
             )
 
         sections = await asyncio.to_thread(self._document_loader.load, document, content)
-        chunks = self._semantic_chunker.chunk(sections)
+        chunks = await asyncio.to_thread(
+            self._semantic_chunker.chunk,
+            sections,
+        )
         if not chunks:
             raise ValueError("Не вдалося створити текстові фрагменти.")
         chunk_embeddings = await self._embedding_provider.embed_texts(

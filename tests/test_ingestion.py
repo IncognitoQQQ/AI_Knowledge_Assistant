@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import threading
+import time
 import unittest
 from types import SimpleNamespace
 from pathlib import Path
@@ -19,6 +21,7 @@ from ai_assistant.services.ingestion.factory import create_ingestion_service
 from ai_assistant.services.ingestion.models import (
     DocumentInput,
     IngestionStatus,
+    TextChunk,
 )
 from ai_assistant.services.ingestion.ocr import (
     OcrProviderFactory,
@@ -207,6 +210,43 @@ class IngestionTests(unittest.TestCase):
 
         self.assertEqual(results[0].status, IngestionStatus.FAILED)
         self.assertEqual(results[0].error.message, "API недоступний.")
+
+    def test_ingestion_chunking_does_not_block_the_event_loop(self) -> None:
+        chunking_started = threading.Event()
+        chunking_finished = threading.Event()
+        semantic_chunker = SemanticChunker()
+        original_chunk = semantic_chunker.chunk
+
+        def slow_chunk(
+            sections: tuple[ExtractedSection, ...],
+        ) -> tuple[TextChunk, ...]:
+            chunking_started.set()
+            time.sleep(0.05)
+            try:
+                return original_chunk(sections)
+            finally:
+                chunking_finished.set()
+
+        semantic_chunker.chunk = slow_chunk
+
+        async def run_ingestion() -> bool:
+            with tempfile.TemporaryDirectory() as directory:
+                file_path = Path(directory, "document.txt")
+                file_path.write_text("Document text.", encoding="utf-8")
+                service = IngestionService(
+                    FakeDocumentLoader(), semantic_chunker, FakeEmbeddingProvider()
+                )
+                ingestion = asyncio.create_task(
+                    service.ingest_files(
+                        (DocumentInput(file_path.name, str(file_path)),)
+                    )
+                )
+                await asyncio.to_thread(chunking_started.wait, 1)
+                chunking_was_running = not chunking_finished.is_set()
+                await ingestion
+                return chunking_was_running
+
+        self.assertTrue(asyncio.run(run_ingestion()))
 
     def test_openai_embedding_provider_batches_and_preserves_order(self) -> None:
         class FakeEmbeddingClient:
