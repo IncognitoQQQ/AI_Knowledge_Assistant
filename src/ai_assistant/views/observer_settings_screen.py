@@ -8,6 +8,7 @@ import flet as ft
 
 from ai_assistant.services.observability import configure_opik
 from ai_assistant.services.settings import CredentialStore, SettingsStore
+from ai_assistant.i18n import Translations
 from ai_assistant.theme import ThemePalette
 
 
@@ -16,22 +17,23 @@ def build_observer_settings_screen(
     *,
     settings_store: SettingsStore,
     credential_store: CredentialStore,
+    translations: Translations,
     on_back,
 ) -> ft.Container:
     """Build the Opik settings form and persist credentials securely."""
     current = settings_store.load().observer
     key_is_saved = bool(credential_store.read("opik_api_key"))
-    enabled = ft.Switch(label="Enable Opik tracing", value=current.enabled)
+    enabled = ft.Switch(label=translations("observer.enable"), value=current.enabled)
     api_key = ft.TextField(
         label="Opik API key",
         password=True,
         can_reveal_password=True,
-        hint_text="Залиш порожнім, щоб зберегти поточний ключ",
+        hint_text=translations("observer.api_key.hint"),
     )
     url = ft.TextField(
         label="Server URL (optional)",
         value=current.url_override,
-        hint_text="Для self-hosted: http://localhost:5173/api",
+        hint_text="For self-hosted: http://localhost:5173/api",
     )
     workspace = ft.TextField(label="Workspace", value=current.workspace)
     project = ft.TextField(
@@ -39,9 +41,9 @@ def build_observer_settings_screen(
         value=current.project_name,
     )
     credential_status = ft.Text(
-        "Збережений ключ знайдено в Windows Credential Manager"
+        translations("observer.api_key.saved")
         if key_is_saved
-        else "Ключ ще не збережений",
+        else translations("observer.api_key.hint"),
         size=11,
         color=palette.muted_text,
     )
@@ -64,9 +66,9 @@ def build_observer_settings_screen(
             project_name=observer_settings.project_name,
         )
         credential_status.value = (
-            "Збережений ключ знайдено в Windows Credential Manager"
+            translations("observer.api_key.saved")
             if credential_store.read("opik_api_key")
-            else "Ключ ще не збережений"
+            else translations("observer.api_key.not_saved")
         )
         api_key.value = ""
         credential_status.update()
@@ -76,7 +78,7 @@ def build_observer_settings_screen(
 
     def remove_key(_event) -> None:
         credential_store.delete("opik_api_key")
-        credential_status.value = "Ключ видалено з Windows Credential Manager"
+        credential_status.value = translations("observer.api_key.deleted")
         credential_status.update()
 
     return ft.Container(
@@ -91,11 +93,11 @@ def build_observer_settings_screen(
                 ft.Row(
                     controls=[
                         ft.IconButton(icon=ft.Icons.ARROW_BACK, on_click=on_back),
-                        ft.Text("Observer", size=21, weight=ft.FontWeight.W_700, color=palette.text),
+                        ft.Text(translations("observer.title"), size=21, weight=ft.FontWeight.W_700, color=palette.text),
                     ]
                 ),
                 ft.Text(
-                    "Налаштування Opik. API key зберігається в Windows Credential Manager.",
+                    translations("observer.description"),
                     size=12,
                     color=palette.muted_text,
                 ),

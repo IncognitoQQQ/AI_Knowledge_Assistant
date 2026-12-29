@@ -113,6 +113,7 @@ class ViewRouter:
                 settings_store=self._settings_store,
                 credential_store=self._credential_store,
                 on_back=self.show_settings,
+                translations=self._translations,
             )
         elif self._active_view == "statistics":
             screen = build_statistics_screen(
